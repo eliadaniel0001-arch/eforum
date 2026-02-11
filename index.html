@@ -1,0 +1,203 @@
+<!DOCTYPE html>
+<html lang="sw">
+<head>
+    <meta charset="UTF-8">
+    <title>E-Forum | Mfumo Uliokamilika</title>
+    <style>
+        body { font-family: 'Segoe UI', sans-serif; background-color: #f0f2f5; margin: 0; }
+        .navbar { background: #1877f2; color: white; padding: 10px 10%; display: flex; justify-content: space-between; align-items: center; position: sticky; top: 0; z-index: 100; }
+        .container { max-width: 700px; margin: 20px auto; padding: 0 15px; }
+        .search-container { margin-bottom: 20px; }
+        #searchBar { width: 100%; padding: 12px 20px; border-radius: 25px; border: 1px solid #ddd; outline: none; box-shadow: 0 2px 5px rgba(0,0,0,0.1); }
+        
+        /* HAPA: Tumeseti urefu wa chini kuzuia kutingishika */
+        #feed { min-height: 600px; } 
+
+        .card { background: white; padding: 20px; border-radius: 8px; box-shadow: 0 1px 2px rgba(0,0,0,0.1); margin-bottom: 20px; position: relative; }
+        .btn-post { background: #42b72a; color: white; border: none; padding: 10px; border-radius: 5px; cursor: pointer; width: 100%; font-weight: bold; }
+        .btn-delete { position: absolute; top: 20px; right: 20px; background: #ff4d4d; color: white; border: none; padding: 5px 10px; border-radius: 4px; cursor: pointer; font-size: 11px; }
+        input, textarea, select { width: 100%; padding: 10px; margin-bottom: 10px; border: 1px solid #ddd; border-radius: 5px; box-sizing: border-box; font-family: inherit; }
+        .post-meta { font-size: 13px; color: #65676b; border-bottom: 1px solid #eee; padding-bottom: 8px; margin-bottom: 10px; }
+        .likes-count { color: #1877f2; font-weight: bold; font-size: 14px; margin-right: 10px; }
+        .btn-like { background: #e7f3ff; color: #1877f2; border: none; padding: 7px 15px; border-radius: 5px; cursor: pointer; font-weight: bold; transition: 0.3s; }
+        .btn-like:hover { background: #dbeaff; }
+        .comments-section { background: #f9f9f9; padding: 10px; border-radius: 5px; margin-top: 15px; border-top: 1px solid #eee; }
+        .comment { border-bottom: 1px solid #eee; padding: 5px 0; font-size: 13px; }
+        .comment b { color: #1877f2; }
+        .cat-tag { background: #e7f3ff; color: #1877f2; padding: 2px 8px; border-radius: 4px; font-weight: bold; font-size: 11px; text-transform: uppercase; }
+    </style>
+</head>
+<body>
+
+    <div class="navbar">
+        <h2>E-Forum</h2>
+        <div id="auth-info">Inapakia...</div>
+    </div>
+
+    <div class="container">
+        <div class="search-container">
+            <input type="text" id="searchBar" placeholder="Tafuta mada yoyote..." oninput="filterPosts()">
+        </div>
+
+        <div class="card">
+            <h3>Anzisha Mada Mpya</h3>
+            <input type="text" id="postTitle" placeholder="Kichwa cha habari...">
+            
+            <select id="postCategory">
+                <option value="General">-- Chagua Kundi (Category) --</option>
+                <option value="Teknolojia">Teknolojia</option>
+                <option value="Michezo">Michezo</option>
+                <option value="Elimu">Elimu</option>
+                <option value="Burudani">Burudani</option>
+            </select>
+
+            <textarea id="postContent" rows="3" placeholder="Unafikiria nini?"></textarea>
+            <button class="btn-post" onclick="submitPost()">Chapisha Mada</button>
+        </div>
+
+        <div id="feed"></div>
+    </div>
+
+<script>
+    let allPosts = [];
+    let currentUser = { id: null, role: 'user' };
+
+    async function checkUser() {
+        try {
+            const res = await fetch('api/check_session.php');
+            const data = await res.json();
+            
+            if(!data.logged_in) {
+                window.location.href = 'login.html';
+                return;
+            }
+
+            currentUser.id = data.user_id;
+            currentUser.role = data.role;
+
+            document.getElementById('auth-info').innerHTML = `
+                Habari, <b>${data.username}</b> (${data.role}) | 
+                <a href="api/logout.php" style="color:white; text-decoration:none; font-weight:bold;">Logout</a>
+            `;
+            
+            loadPosts();
+        } catch (e) {
+            console.error("Session Error:", e);
+        }
+    }
+
+    async function loadPosts() {
+        try {
+            const res = await fetch('api/get_posts.php');
+            allPosts = await res.json();
+            renderPosts(allPosts);
+        } catch (e) {
+            console.error("Load Posts Error:", e);
+        }
+    }
+
+    async function renderPosts(posts) {
+        const feed = document.getElementById('feed');
+        
+        // HAPA: Tunatengeneza string kwanza badala ya kufuta screen moja kwa moja
+        let feedHTML = posts.length ? '' : '<p style="text-align:center; color:gray;">Hakuna mada inayofanana.</p>';
+        
+        for(let p of posts) {
+            let deleteBtn = "";
+            if (currentUser.role === 'admin' || currentUser.id == p.user_id) {
+                deleteBtn = `<button class="btn-delete" onclick="deletePost(${p.post_id})">FUTA</button>`;
+            }
+
+            let cList = "";
+            try {
+                const cRes = await fetch(`api/get_comments.php?post_id=${p.post_id}`);
+                const comments = await cRes.json();
+                cList = comments.map(c => `<div class="comment"><b>@${c.username}:</b> ${c.comment_text}</div>`).join('');
+            } catch (e) { cList = "Kuna tatizo la kupakia maoni."; }
+
+            feedHTML += `
+                <div class="card">
+                    ${deleteBtn}
+                    <h2 style="margin:0; color:#1c1e21;">${p.title}</h2>
+                    <div class="post-meta">
+                        Imeandikwa na: <b>@${p.username}</b> | 
+                        Kundi: <span class="cat-tag">${p.category || 'General'}</span> | 
+                        ${new Date(p.created_at).toLocaleDateString()}
+                    </div>
+                    <div style="font-size:15px; margin-bottom:15px;">${p.content}</div>
+                    
+                    <div style="display:flex; align-items:center; margin-bottom:10px;">
+                        <span class="likes-count">${p.total_likes || 0} Likes</span>
+                        <button class="btn-like" onclick="toggleLike(${p.post_id})">👍 Like</button>
+                    </div>
+
+                    <div class="comments-section">
+                        <b style="font-size:13px;">Maoni:</b>
+                        <div id="comments-box-${p.post_id}">${cList || '<p style="color:gray; font-size:12px;">Hakuna maoni bado.</p>'}</div>
+                        <div style="display:flex; gap:5px; margin-top:10px;">
+                            <input type="text" id="input-${p.post_id}" placeholder="Ongeza maoni..." style="margin:0; font-size:12px;">
+                            <button onclick="submitComment(${p.post_id})" style="background:#1877f2; color:white; border:none; padding:5px 10px; cursor:pointer; border-radius:3px; font-size:12px;">Tuma</button>
+                        </div>
+                    </div>
+                </div>
+            `;
+        }
+        // MWISHONI: Tunamwaga mzigo wote mara moja
+        feed.innerHTML = feedHTML;
+    }
+
+    function filterPosts() {
+        const term = document.getElementById('searchBar').value.toLowerCase();
+        const filtered = allPosts.filter(p => 
+            p.title.toLowerCase().includes(term) || 
+            p.content.toLowerCase().includes(term) ||
+            (p.category && p.category.toLowerCase().includes(term))
+        );
+        renderPosts(filtered);
+    }
+
+    async function toggleLike(id) {
+        await fetch('api/toggle_like.php', { method: 'POST', body: JSON.stringify({ post_id: id }) });
+        loadPosts();
+    }
+
+    async function deletePost(id) {
+        if(confirm("Futa mada hii?")) {
+            await fetch('api/delete_post.php', { method: 'POST', body: JSON.stringify({ post_id: id }) });
+            loadPosts();
+        }
+    }
+
+    async function submitComment(postId) {
+        const input = document.getElementById(`input-${postId}`);
+        if(!input.value) return;
+        await fetch('api/add_comment.php', { method: 'POST', body: JSON.stringify({ post_id: postId, comment_text: input.value }) });
+        input.value = '';
+        loadPosts();
+    }
+
+    async function submitPost() {
+        const title = document.getElementById('postTitle').value;
+        const content = document.getElementById('postContent').value;
+        const category = document.getElementById('postCategory').value;
+
+        if(!title || !content) {
+            alert("Tafadhali jaza kichwa na maelezo!");
+            return;
+        }
+
+        await fetch('api/add_post.php', { 
+            method: 'POST', 
+            body: JSON.stringify({ title, content, category }) 
+        });
+
+        document.getElementById('postTitle').value = '';
+        document.getElementById('postContent').value = '';
+        document.getElementById('postCategory').value = 'General';
+        loadPosts();
+    }
+
+    checkUser();
+</script>
+</body>
+</html>
